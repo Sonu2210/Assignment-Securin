@@ -1,0 +1,16 @@
+{
+  "name": "recipes-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "server_fixed.js",
+  "scripts": {
+    "seed": "node seed_fixed.js",
+    "start": "node server_fixed.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recipes</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    body { margin: 0; background: #0b0e14; color: #e6e6e6; }
+    header { padding: 16px 20px; border-bottom: 1px solid #222; display:flex; align-items:center; gap: 12px; }
+    .badge { background:#1e293b; padding:6px 10px; border-radius:999px; font-size:12px; color:#cbd5e1; }
+    main { display: grid; grid-template-columns: 1fr 0px; transition: grid-template-columns .25s ease; }
+    main.open { grid-template-columns: 1fr 400px; }
+    .container { padding: 16px 20px; }
+    .controls { display:flex; gap:12px; flex-wrap: wrap; margin-bottom: 12px; align-items: end; }
+    .control { display:flex; flex-direction: column; gap:6px; }
+    .control input, .control select { background:#0f172a; color:#e2e8f0; border:1px solid #1f2937; border-radius:8px; padding:8px 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #1f2937; text-align: left; }
+    th { font-size: 12px; letter-spacing: .06em; color:#a3a3a3; text-transform: uppercase; }
+    tr { cursor:pointer; }
+    tr:hover { background:#0f172a; }
+    .title { max-width: 380px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stars { display:inline-block; position: relative; font-size: 14px; line-height: 1; }
+    .stars .bg { color:#334155; }
+    .stars .fg { color:#f59e0b; position:absolute; top:0; left:0; white-space:nowrap; overflow:hidden; }
+    .pagination { margin-top: 12px; display:flex; gap: 8px; align-items:center; flex-wrap:wrap; }
+    .btn { background:#0f172a; border:1px solid #1f2937; color:#e2e8f0; padding:6px 10px; border-radius:8px; cursor:pointer; }
+    .btn[disabled] { opacity:.4; cursor: not-allowed; }
+    aside { border-left: 1px solid #1f2937; padding: 16px 16px 80px; background:#0b1220; overflow:auto; height: calc(100vh - 66px); }
+    .drawer-head { font-weight:600; margin-bottom:6px; }
+    .muted { color:#93a3b8; font-size: 12px; }
+    .kv { display:grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 12px 0; }
+    .section { margin-top: 16px; }
+    .row-empty { text-align:center; padding: 24px 0; color:#9ca3af; }
+    details { background:#0f172a; border:1px solid #1f2937; border-radius:8px; padding:8px 10px; }
+    summary { cursor:pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <h3 style="margin:0;">Recipes</h3>
+    <span id="totalBadge" class="badge">Total: –</span>
+  </header>
+  <main id="main">
+    <section class="container">
+      <div class="controls">
+        <div class="control">
+          <label>Title</label>
+          <input id="fTitle" placeholder="e.g. pie" />
+        </div>
+        <div class="control">
+          <label>Cuisine</label>
+          <input id="fCuisine" placeholder="e.g. Southern Recipes" />
+        </div>
+        <div class="control">
+          <label>Calories</label>
+          <input id="fCalories" placeholder="e.g. <=400, =300, >=250" />
+        </div>
+        <div class="control">
+          <label>Total time</label>
+          <input id="fTime" placeholder="e.g. <=60, >=30" />
+        </div>
+        <div class="control">
+          <label>Rating</label>
+          <input id="fRating" placeholder="e.g. >=4.5, =5" />
+        </div>
+        <div class="control">
+          <label>Page size</label>
+          <select id="pageSize">
+            <option>15</option>
+            <option selected>20</option>
+            <option>25</option>
+            <option>30</option>
+            <option>40</option>
+            <option>50</option>
+          </select>
+        </div>
+        <button class="btn" id="btnSearch">Search</button>
+        <button class="btn" id="btnClear">Clear</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Cuisine</th>
+            <th>Rating</th>
+            <th>Total Time</th>
+            <th>Serves</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr class="row-empty"><td colspan="5">No data loaded.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="pagination">
+        <button class="btn" id="prev">Prev</button>
+        <span id="pageInfo"></span>
+        <button class="btn" id="next">Next</button>
+      </div>
+    </section>
+
+    <aside id="drawer">
+      <div class="drawer-head" id="dTitle">—</div>
+      <div class="muted" id="dCuisine">—</div>
+      <div class="section">
+        <div class="kv">
+          <div>Description</div><div id="dDesc">—</div>
+          <div>Total Time</div>
+          <div>
+            <details>
+              <summary><span id="dTotal">—</span> (expand)</summary>
+              <div>Cook Time: <span id="dCook">—</span></div>
+              <div>Prep Time: <span id="dPrep">—</span></div>
+            </details>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <h4 style="margin:0 0 8px;">Nutrition</h4>
+        <table>
+          <tbody id="dNutri"></tbody>
+        </table>
+      </div>
+    </aside>
+  </main>
+
+<script>
+const API = (path) => (window.API_BASE || 'http://localhost:3000') + path;
+let state = { page: 1, limit: 20, total: 0, data: [], selected: null, searchMode: false };
+
+function starHTML(value) {
+  const max = 5;
+  const v = Math.max(0, Math.min(max, Number(value) || 0));
+  const pct = (v / max) * 100;
+  const bg = '★★★★★';
+  const fg = '★★★★★';
+  return \`<span class="stars"><span class="bg">\${bg}</span><span class="fg" style="width:\${pct}%">\${fg}</span></span>\`;
+}
+
+function renderTable(rows) {
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  if (!rows || rows.length === 0) {
+    tbody.innerHTML = '<tr class="row-empty"><td colspan="5">No results found.</td></tr>';
+    return;
+  }
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = \`
+      <td class="title" title="\${r.title || ''}">\${r.title || ''}</td>
+      <td>\${r.cuisine || ''}</td>
+      <td>\${starHTML(r.rating)}</td>
+      <td>\${r.total_time ?? ''}</td>
+      <td>\${r.serves ?? ''}</td>
+    \`;
+    tr.addEventListener('click', () => openDrawer(r));
+    tbody.appendChild(tr);
+  }
+}
+
+function openDrawer(r) {
+  state.selected = r;
+  document.getElementById('dTitle').textContent = r.title || '—';
+  document.getElementById('dCuisine').textContent = r.cuisine || '—';
+  document.getElementById('dDesc').textContent = r.description || '—';
+  document.getElementById('dTotal').textContent = r.total_time ?? '—';
+  document.getElementById('dCook').textContent = r.cook_time ?? '—';
+  document.getElementById('dPrep').textContent = r.prep_time ?? '—';
+
+  const keys = ['calories','carbohydrateContent','cholesterolContent','fiberContent','proteinContent','saturatedFatContent','sodiumContent','sugarContent','fatContent'];
+  const tb = document.getElementById('dNutri');
+  tb.innerHTML = '';
+  const n = r.nutrients || {};
+  keys.forEach(k => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = \`<td style="padding:6px 8px; color:#93a3b8;">\${k}</td><td style="padding:6px 8px;">\${n[k] ?? '—'}</td>\`;
+    tb.appendChild(tr);
+  });
+
+  document.getElementById('main').classList.add('open');
+}
+
+function updatePagination() {
+  const info = document.getElementById('pageInfo');
+  const pages = Math.max(1, Math.ceil(state.total / state.limit));
+  info.textContent = \`Page \${state.page} / \${pages}\`;
+  document.getElementById('prev').disabled = state.page <= 1;
+  document.getElementById('next').disabled = state.page >= pages;
+  document.getElementById('totalBadge').textContent = 'Total: ' + state.total;
+}
+
+async function loadPage(page=1) {
+  state.searchMode = false;
+  state.page = page;
+  const res = await fetch(API(\`/api/recipes?page=\${state.page}&limit=\${state.limit}\`));
+  const json = await res.json();
+  state.total = json.total || 0;
+  renderTable(json.data || []);
+  updatePagination();
+}
+
+async function doSearch() {
+  state.searchMode = true;
+  state.page = 1;
+  const q = new URLSearchParams();
+  const title = document.getElementById('fTitle').value.trim();
+  const cuisine = document.getElementById('fCuisine').value.trim();
+  const calories = document.getElementById('fCalories').value.trim();
+  const total_time = document.getElementById('fTime').value.trim();
+  const rating = document.getElementById('fRating').value.trim();
+  if (title) q.set('title', title);
+  if (cuisine) q.set('cuisine', cuisine);
+  if (calories) q.set('calories', calories);
+  if (total_time) q.set('total_time', total_time);
+  if (rating) q.set('rating', rating);
+  const res = await fetch(API('/api/recipes/search?' + q.toString()));
+  const json = await res.json();
+  state.total = (json.data || []).length;
+  renderTable(json.data || []);
+  updatePagination();
+}
+
+document.getElementById('prev').addEventListener('click', () => {
+  if (state.searchMode) return; // simple: paging only in list mode
+  if (state.page > 1) loadPage(state.page - 1);
+});
+document.getElementById('next').addEventListener('click', () => {
+  if (state.searchMode) return;
+  const pages = Math.max(1, Math.ceil(state.total / state.limit));
+  if (state.page < pages) loadPage(state.page + 1);
+});
+document.getElementById('btnSearch').addEventListener('click', doSearch);
+document.getElementById('btnClear').addEventListener('click', () => {
+  ['fTitle','fCuisine','fCalories','fTime','fRating'].forEach(id => document.getElementById(id).value='');
+  loadPage(1);
+});
+document.getElementById('pageSize').addEventListener('change', (e) => {
+  state.limit = parseInt(e.target.value, 10) || 20;
+  if (state.searchMode) doSearch(); else loadPage(1);
+});
+
+// initial
+loadPage(1);
+</script>
+</body>
+</html>
